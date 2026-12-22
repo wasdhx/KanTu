@@ -165,13 +165,13 @@ actor ImagePreloadCache {
 
     // Never apply a different revision of a file to an existing crop or selection.
     // The full-resolution result belongs to the current window, outside the preview cache.
-    func original(at url: URL) async -> ViewerImage? {
+    func original(at url: URL, cameraRAW: Bool = false) async -> ViewerImage? {
         guard currentURL == url, let load = loads[url], let mode = decodeMode,
               FileVersion(url) == load.version, !Task.isCancelled else { return nil }
         let job = DecodeJob(url: url, mode: mode, limit: nil)
         job.queuePriority = .veryHigh
         let result = await withTaskCancellationHandler(operation: {
-            await job.run()
+            await job.run(cameraRAW: cameraRAW)
         }, onCancel: {
             job.cancel()
         })
@@ -303,6 +303,15 @@ actor ImagePreloadCache {
 }
 
 private final class DecodeJob: Operation, @unchecked Sendable {
+    // Full RAW development is expensive and ImageIO cannot interrupt it.
+    // Limit it to one file across windows and keep preview workers available.
+    private static let development: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "ImageViewer.RAW"
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
     private static let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "ImageViewer.Decode"
@@ -328,11 +337,11 @@ private final class DecodeJob: Operation, @unchecked Sendable {
         output = autoreleasepool { ImageDocument.decodeImage(at: url, mode: mode, limit: limit) }
     }
 
-    func run() async -> ViewerImage? {
+    func run(cameraRAW: Bool = false) async -> ViewerImage? {
         await withCheckedContinuation { continuation in
             // Operation completion runs for cancelled operations too.
             completionBlock = { [weak self] in continuation.resume(returning: self?.output) }
-            Self.queue.addOperation(self)
+            (cameraRAW ? Self.development : Self.queue).addOperation(self)
         }
     }
 }

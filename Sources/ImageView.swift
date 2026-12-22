@@ -93,10 +93,12 @@ final class ImageView: NSView {
     }
 
     func replacePixelsPreservingViewport(_ pixels: CGImage, logicalSize: CGSize? = nil,
-                                         prepared: (region: CGRect, tile: CGImage)? = nil) {
+                                         prepared: (region: CGRect, tile: CGImage)? = nil,
+                                         reusePreviewForPan: Bool = true) {
         endPan()
         if logicalSize != nil { margins.reset(to: pixels) }
-        panPreview = prepared == nil ? nil : backingPixels
+        // A camera JPEG may have a different color rendering from developed RAW.
+        panPreview = prepared != nil && reusePreviewForPan ? backingPixels : nil
         let size = logicalSize ?? CGSize(width: pixels.width, height: pixels.height)
         representedImage = NSImage(cgImage: pixels, size: size)
         backingPixels = pixels

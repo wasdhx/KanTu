@@ -362,8 +362,13 @@ final class ThumbnailSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate
                 let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions),
                       !job.isCancelled else { return nil }
+                // RAW files typically contain a camera-rendered preview.
+                // Forcing development here would compete with the main image.
+                let policy = ImageDocument.isCameraRAW(source)
+                    ? kCGImageSourceCreateThumbnailFromImageIfAbsent
+                    : kCGImageSourceCreateThumbnailFromImageAlways
                 let options: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    policy: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceShouldCacheImmediately: true,
                     kCGImageSourceThumbnailMaxPixelSize: 320

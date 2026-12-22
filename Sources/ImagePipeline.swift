@@ -4,14 +4,18 @@ import CoreGraphics
 final class ViewerImage: Sendable {
     let cgImage: CGImage
     let originalSize: CGSize
+    // A camera JPEG can have the same dimensions as the RAW, but is never
+    // the source for pixel-accurate viewing, editing, OCR or export.
+    let isCameraPreview: Bool
 
-    init(cgImage: CGImage, originalSize: CGSize? = nil) {
+    init(cgImage: CGImage, originalSize: CGSize? = nil, isCameraPreview: Bool = false) {
         self.cgImage = cgImage
         self.originalSize = originalSize ?? CGSize(width: cgImage.width, height: cgImage.height)
+        self.isCameraPreview = isCameraPreview
     }
 
     var isPreview: Bool {
-        originalSize != CGSize(width: cgImage.width, height: cgImage.height)
+        isCameraPreview || originalSize != CGSize(width: cgImage.width, height: cgImage.height)
     }
 
     var isHDR: Bool {
@@ -91,8 +95,8 @@ final class ImagePipeline {
         }
     }
 
-    func original(at url: URL) async -> ViewerImage? {
-        await cache.original(at: url)
+    func original(at url: URL, cameraRAW: Bool = false) async -> ViewerImage? {
+        await cache.original(at: url, cameraRAW: cameraRAW)
     }
 
     func cancel(replacingWith prepared: ImagePreloadCache? = nil) {

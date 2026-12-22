@@ -87,6 +87,8 @@ final class ViewerController: NSObject, NSWindowDelegate {
     var gifButton: NSButton!
     var sourcePixels: CGImage?
     var previewOriginalSize: CGSize?
+    var isCameraPreview = false
+    var rawSettleTask: Task<Void, Never>?
     var originalTask: Task<Void, Never>?
     var fittedPreview: ViewerImage?
     var releaseOriginalTask: Task<Void, Never>?
@@ -435,7 +437,11 @@ final class ViewerController: NSObject, NSWindowDelegate {
                 let cg = result.cgImage
                 self.isHDR = result.isHDR
                 self.sourcePixels = cg
-                self.previewOriginalSize = result.isPreview ? result.originalSize : nil
+                // An existing edit on this exact file already has the developed RAW size.
+                let originalSize = result.isCameraPreview ? self.edits[url]?.source ?? result.originalSize
+                                                         : result.originalSize
+                self.previewOriginalSize = result.isPreview ? originalSize : nil
+                if result.isCameraPreview { self.scheduleRAWDevelopment() }
                 if let edit = self.currentEdit { self.displayEdit(edit) }
                 if let viewport { self.imageView.restoreViewport(viewport) }
                 else if self.owner.directions.openAtNativeSize { self.imageView.actualSize(cover: self.owner.directions.fillGaps) }
@@ -473,7 +479,11 @@ final class ViewerController: NSObject, NSWindowDelegate {
     @objc func zoomIn() { guard cropView == nil else { return }; imageView.setZoom(imageView.zoom * 1.25) }
     @objc func zoomOut() { guard cropView == nil else { return }; imageView.setZoom(imageView.zoom / 1.25) }
     @objc func fit() { guard cropView == nil else { return }; imageView.fit() }
-    @objc func actualSize() { guard cropView == nil else { return }; imageView.actualSize() }
+    @objc func actualSize() {
+        guard cropView == nil else { return }
+        imageView.actualSize()
+        if isCameraPreview { loadOriginal() }
+    }
     @objc func newWindow() { owner.newWindow() }
     @objc func showSettings() { owner.showSettings(in: window) }
 

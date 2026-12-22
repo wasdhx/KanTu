@@ -4,6 +4,9 @@ enum OriginalAction { case crop, text, export }
 
 extension ViewerController {
     func cancelOriginal() {
+        rawSettleTask?.cancel()
+        rawSettleTask = nil
+        isCameraPreview = false
         releaseOriginalTask?.cancel()
         releaseOriginalTask = nil
         fittedPreview = nil
@@ -13,10 +16,21 @@ extension ViewerController {
         previewOriginalSize = nil
     }
 
+    // Page changes cancel this timer. Even with automatic 1:1 viewing enabled
+    // we only develop the RAW that the user actually pauses on.
+    func scheduleRAWDevelopment() {
+        isCameraPreview = true
+        rawSettleTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            guard !Task.isCancelled, let self, self.isCameraPreview else { return }
+            self.loadOriginal()
+        }
+    }
+
     func checkDisplayResolution() {
         releaseOriginalTask?.cancel()
         releaseOriginalTask = nil
-        guard !isLoading else { return }
+        guard !isLoading, !isCameraPreview else { return }
         if let fittedPreview {
             // On a second pinch, reuse both the small preview for interaction
             // and the already decoded original for the next resting position.
@@ -78,19 +92,24 @@ extension ViewerController {
     func deferUntilOriginal(_ action: OriginalAction) -> Bool {
         guard previewOriginalSize != nil else { return false }
         pendingAction = action
+        status.stringValue = "正在读取原图…"
         loadOriginal()
         return true
     }
 
-    private func loadOriginal(reusing cached: ViewerImage? = nil) {
+    func loadOriginal(reusing cached: ViewerImage? = nil) {
         guard originalTask == nil, let url = currentURL, let size = previewOriginalSize else { return }
-        status.stringValue = "正在读取原图…"
-        originalTask = Task { @MainActor [weak self, pipeline] in
+        rawSettleTask?.cancel()
+        rawSettleTask = nil
+        if !isCameraPreview { status.stringValue = "正在读取原图…" }
+        originalTask = Task { @MainActor [weak self, pipeline, isCameraPreview] in
             let original: ViewerImage?
             if let cached { original = cached }
-            else { original = await pipeline.original(at: url) }
+            else { original = await pipeline.original(at: url, cameraRAW: isCameraPreview) }
             guard !Task.isCancelled, let self, self.currentURL == url else { return }
-            guard let original, original.originalSize == size else {
+            // The active sensor area can differ from the advertised size.
+            // The cache has verified the file revision on both sides of decoding.
+            guard let original, isCameraPreview || original.originalSize == size else {
                 self.originalTask = nil
                 self.pendingAction = nil
                 self.status.stringValue = "原图读取失败，请重新打开"
@@ -111,7 +130,7 @@ extension ViewerController {
                     self.status.stringValue = "原图读取失败，请重新打开"
                     return
                 }
-                if self.pendingAction == nil, !original.isHDR,
+                if self.pendingAction == nil, !original.isHDR, original.originalSize == size,
                    let region = self.imageView.proposedRegion(for: pixels) {
                     let tile = await ImageView.prepareTile(pixels, region: region, pixelScale: self.imageView.pixelScale)
                     guard !Task.isCancelled, self.currentURL == url else { return }
@@ -125,13 +144,25 @@ extension ViewerController {
             self.originalTask = nil
             let action = self.pendingAction
             self.pendingAction = nil
-            if let preview = self.sourcePixels {
+            // Never revert to the camera's JPEG after the RAW has developed.
+            if !isCameraPreview, let preview = self.sourcePixels {
                 self.fittedPreview = ViewerImage(cgImage: preview, originalSize: size)
             }
+            self.isCameraPreview = false
             self.previewOriginalSize = nil
             self.sourcePixels = original.cgImage
             self.isHDR = original.isHDR
-            self.imageView.replacePixelsPreservingViewport(resolved, prepared: prepared)
+            if original.originalSize != size, var edit = self.edits[url], edit.source != original.originalSize {
+                // A rotation can be made while waiting. Crops always wait for the original.
+                let turn = edit.turn
+                edit = PhotoEdit(original.originalSize, version: edit.version)
+                edit.turn = turn
+                self.edits[url] = edit
+                self.sidebar.updateEdit(edit, for: url)
+            }
+            self.imageView.replacePixelsPreservingViewport(resolved, prepared: prepared,
+                                                           reusePreviewForPan: !isCameraPreview)
+            if original.originalSize != size { self.followCurrentPhoto() }
             self.updateZoomLabel()
             self.updateStatus()
             guard self.window.attachedSheet == nil else { return }

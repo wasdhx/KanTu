@@ -852,7 +852,11 @@ func testViewer() throws {
     loaded(second)
     precondition(second.sourcePixels === firstPreview)
     let another = manager.newWindow()
-    another.window.setContentSize(second.window.contentView!.bounds.size)
+    // Automatic resizing can constrain the frame on a short display while
+    // retaining the larger preview budget for switching orientations.
+    let requested = second.sizing.previewSize(for: second.window)
+    another.window.setContentSize(requested)
+    precondition(another.sizing.previewSize(for: another.window) == requested)
     another.open(large)
     loaded(another)
     precondition(another.sourcePixels === firstPreview)
@@ -1018,6 +1022,56 @@ func testViewer() throws {
     waitUntil("recent preview invalidated on replacement") { !second.isLoading }
     precondition(second.sourcePixels == nil && second.imageView.image == nil)
     print("PASS  Large-image preview, EXIF, zoom/1:1, crop, OCR, cancellation and file revision")
+
+    // Exercise the deferred RAW path without shipping camera files in the repo.
+    second.open(large)
+    loaded(second)
+    let preview = second.sourcePixels!
+    precondition(ViewerImage(cgImage: preview, isCameraPreview: true).isPreview)
+    second.scheduleRAWDevelopment()
+    second.imageView.actualSize()
+    precondition(second.rawSettleTask != nil && second.originalTask == nil)
+    second.next()
+    loaded(second)
+    let nextPhoto = second.sourcePixels
+    RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+    precondition(second.rawSettleTask == nil && !second.isCameraPreview && second.sourcePixels === nextPhoto)
+    second.scheduleRAWDevelopment()
+    second.startCrop()
+    precondition(second.rawSettleTask == nil && second.originalTask != nil && second.cropView == nil)
+    waitUntil("develop before crop") { second.cropView != nil }
+    precondition(!second.isCameraPreview && second.sourcePixels?.height == 4500 && second.fittedPreview == nil)
+    second.cancelCrop()
+    print("PASS  RAW preview cancellation, automatic 1:1 deferral and immediate full-resolution crop")
+
+    // Optional integration run with local, supported RAWs that contain camera previews.
+    if let path = ProcessInfo.processInfo.environment["KANTU_RAW_FIXTURES"] {
+        let files = try ImageListing.files(at: URL(fileURLWithPath: path, isDirectory: true)).files
+        precondition(files.count >= 2)
+        second.open(files[0])
+        loaded(second)
+        for i in [0, 1, 0, 1] {
+            second.go(to: i)
+            loaded(second)
+            precondition(second.isCameraPreview && second.rawSettleTask != nil)
+            precondition(second.previewOriginalSize == second.imageView.image?.size)
+            precondition(second.pipeline.displayedVersion == ImagePreloadCache.FileVersion(files[i]))
+        }
+        second.rotateRight()
+        let rotatedSize = second.imageView.image!.size
+        waitUntil("idle RAW development", seconds: 15) { !second.isCameraPreview }
+        precondition(second.previewOriginalSize == nil && second.imageView.image?.size == rotatedSize)
+        precondition(second.currentEdit?.turn == 1 && second.fittedPreview == nil)
+        second.previous()
+        loaded(second)
+        second.actualSize()
+        precondition(second.rawSettleTask == nil && second.originalTask != nil)
+        waitUntil("manual RAW 1:1", seconds: 15) { !second.isCameraPreview }
+        precondition(second.imageView.isActualSize && second.previewOriginalSize == nil)
+        second.fit()
+        precondition(second.sourcePixels?.width == Int(second.imageView.image!.size.width))
+        print("PASS  Camera RAW navigation, file versions, rotation, idle and manual development")
+    }
 
     // A replacement at the same path can have the same dimensions as the edited photo.
     let revisionURL = folder.appendingPathComponent("revision.tiff")
