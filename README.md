@@ -4,13 +4,25 @@
 
 **zmo** · macOS · [MIT 许可证](LICENSE)
 
-用 Swift 和 AppKit 开发的 macOS 本地图片浏览器。打开一张照片或整个文件夹，就能用触控板和方向键连续翻页。支持相邻照片预加载、常驻缩略图、沉浸浏览、HDR、GIF、本地文字识别和多窗口选片。
+一款用 Swift 和 AppKit 开发的 macOS 本地图片浏览器。打开一张照片，就能用触控板或方向键浏览整个文件夹。支持相邻照片预加载、HDR、GIF、本地文字识别和多窗口选片。
+
+**[下载看图 1.7.2](https://github.com/wasdhx/KanTu/releases/download/v1.7.2/KanTu-1.7.2-macOS-arm64.zip)**　Apple 芯片 · 1.08 MB　|　[安装说明](#下载安装)　|　[快捷键](#看图与选片)
+
+![用看图浏览梵高《麦田与柏树》，右侧缩略图居中显示当前画作，爱心标记收藏状态](Docs/Screenshots/browse.webp)
+
+用 **← / →** 翻页，当前图片会一直停在右侧预览栏中间。**双击空格**收藏喜欢的图片，按 **T** 收起预览栏，沉浸看图。
+
+| 按 ⌘0，以 100% 查看《鸢尾花》的笔触 | 按 I，查看《盛开的果园》的文件信息 |
+| :---: | :---: |
+| [![《鸢尾花》的原始像素细节](Docs/Screenshots/actual-size.webp)](Docs/Screenshots/actual-size.webp) | [![《盛开的果园》的文件大小、像素尺寸和拍摄信息](Docs/Screenshots/photo-info.webp)](Docs/Screenshots/photo-info.webp) |
+
+截图使用梵高的公版画作，来自[大都会艺术博物馆开放馆藏](https://www.metmuseum.org/hubs/open-access)。[查看作品出处](#截图中的画作)
 
 ## 快速开始
 
 ### 下载安装
 
-在 [Releases](https://github.com/wasdhx/KanTu/releases) 下载已发布的安装包。**1.7.2** 的预编译版本适用于 Apple 芯片的 Mac。解压后将「看图.app」拖到「应用程序」文件夹。此版本采用本机签名，未经 Apple 公证，macOS 可能会阻止首次打开。
+在 [版本发布页](https://github.com/wasdhx/KanTu/releases) 下载适用于 Apple 芯片 Mac 的 ZIP 安装包。解压后将「看图.app」拖到「应用程序」文件夹。此版本采用本机签名，未经 Apple 公证，macOS 可能会阻止首次打开。
 
 ### 从源码构建
 
@@ -62,8 +74,13 @@ macOS 26 及以上使用系统液态玻璃，早期系统使用原生模糊材�
 - 按方向键翻页或静置 3 秒后，标题栏、底部工具栏和窗口按钮会隐藏。右侧预览打开时，缩略图常驻，当前图片保持居中。预览关闭时只显示照片。移动鼠标或按 Esc 唤回工具栏。裁切时保留编辑控件。
 - 按空格或点击右上角的取景框可以暂时隐藏整个界面。此时移动鼠标不显示工具栏。按空格、Esc 或单击照片退出。若预览开关仍开着，按方向键翻页会恢复右侧预览，工具栏保持隐藏。
 - 按 I 或点击左上角的 ⓘ 打开「照片信息」。「文件大小」按 KB、MB 或 GB 显示原文件大小，不足 1 KB 的文件直接显示字节数。把指针悬停在数值上可以查看精确字节数。「原始尺寸」显示像素宽高。临时旋转或裁切不会改变原文件的大小。面板会跟随翻页，显示文件名、尺寸以及照片记录的相机、镜头、焦距、35 mm 等效焦距、光圈、快门、ISO、曝光补偿和拍摄时间。缺失的参数不推算。将指针停在目录名上可查看路径。面板底部保留 HDR 选择器和新建窗口入口。
+
+### 旋转与裁切
+
 - 按 R 向左转 90°，按 ⇧R 向右转 90°。按 C 裁切，拖动四角调整大小，拖动内部移动选区。可选自由、原始、1∶1、4∶3、16∶9。按 Return 应用或按 Esc 取消。
 - 编辑只在当前窗口保留。翻页后返回仍可见，关闭窗口后清除。点击还原图标或按 ⌘Z 还原整张原图。若要保留结果，请在关闭前按 ⇧⌘S 另存为新的 PNG 文件。副本仅导出当前画面像素，不保证保留原文件的 HDR 增益图和拍摄元数据。
+
+<img src="Docs/Screenshots/crop.webp" alt="在《橄榄树》上预览 16∶9 裁切范围和三分法网格" width="714">
 
 ## 看图与选片
 
@@ -136,3 +153,13 @@ Copyright © 2026 zmo。项目采用 [MIT 许可证](LICENSE)。构建时会将�
 当前版本复用和改编了 [SimpView v2026-12-06.848bd89](https://github.com/jdpurcell/SimpView/tree/v2026-12-06.848bd89/SimpView) 的部分实现，包括 ImagePreloadCache、ImageDocument、ImageViewport、AppDelegate、ViewerWindow、WindowManager 和 SessionState。原作者为 J.D. Purcell。项目保留 [MIT 许可原文](Sources/Vendor/SimpView/LICENSE.txt)，并在构建时将其复制到应用内的 `Contents/Resources/SimpView-LICENSE.txt`。
 
 本软件沿用 `local.codex.imageviewer` 标识及 `favoriteImagePathsV1` 收藏键。会话使用本软件的偏好设置，不修改 SimpView 的文件。
+
+## 截图中的画作
+
+截图在 macOS 上使用「看图」1.7.2 拍摄。文森特·梵高的以下作品图像由纽约大都会艺术博物馆通过 [Open Access（CC0）](https://www.metmuseum.org/hubs/open-access) 提供。画作仅用于演示，安装包不含这些图片。
+
+- 浏览与收藏 · [《麦田与柏树》](https://www.metmuseum.org/art/collection/search/436535)
+- 原始尺寸 · [《鸢尾花》](https://www.metmuseum.org/art/collection/search/436528)
+- 照片信息 · [《盛开的果园》](https://www.metmuseum.org/art/collection/search/436527)，面板中的拍摄时间来自馆藏数字照片
+- 裁切预览 · [《橄榄树》](https://www.metmuseum.org/art/collection/search/437998)
+- 侧栏缩略图还展示了[《戴草帽的自画像》](https://www.metmuseum.org/art/collection/search/436532)和[《玫瑰》](https://www.metmuseum.org/art/collection/search/436534)
