@@ -6,10 +6,10 @@ enum ViewportZoomMode: String, Codable { case fit, actualSize, nativeCover, cust
 enum DisplayRange: String, Codable, CaseIterable {
     case high, constrainedHigh, standard
 
-    var title: String {
+    func title(in language: AppLanguage) -> String {
         switch self {
-        case .high: return "HDR 高"
-        case .constrainedHigh: return "HDR 适中"
+        case .high: return language.hdrHigh
+        case .constrainedHigh: return language.hdrMedium
         case .standard: return "SDR"
         }
     }

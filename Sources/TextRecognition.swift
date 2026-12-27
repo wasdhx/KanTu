@@ -17,28 +17,31 @@ private func recognizeLines(_ pixels: CGImage) async throws -> String {
 }
 
 final class TextRecognitionPanel: NSView {
-    private let heading = NSTextField(labelWithString: "识别文字")
+    private let heading = NSTextField(labelWithString: "")
     private let closeButton = NSButton()
     private let scroll = NSTextView.scrollableTextView()
-    private let message = NSTextField(labelWithString: "正在识别…")
+    private let message = NSTextField(labelWithString: "")
     private let hint = NSTextField(labelWithString: "")
     private let copyButton = NSButton()
     private var feedbackTask: Task<Void, Never>?
-    private var selectionHint = ""
+    private var language: AppLanguage
+    private var messageKey: KeyPath<AppLanguage, String> = \.recognizing
+    private var selectionHint: KeyPath<AppLanguage, String>?
+    private var feedback: KeyPath<AppLanguage, String>?
     var textView: NSTextView { scroll.documentView as! NSTextView }
     var onClose: (() -> Void)?
 
-    init() {
+    init(language: AppLanguage) {
+        self.language = language
         super.init(frame: NSRect(x: 0, y: 0, width: 310, height: 400))
         heading.font = .systemFont(ofSize: 16, weight: .semibold)
         heading.textColor = .white
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "关闭文字识别")
+        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)
         closeButton.isBordered = false
         closeButton.contentTintColor = .secondaryLabelColor
         closeButton.symbolConfiguration = .init(pointSize: 17, weight: .regular)
         closeButton.target = self
         closeButton.action = #selector(closePanel)
-        closeButton.toolTip = "关闭文字识别  Esc"
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.isHidden = true
@@ -49,17 +52,31 @@ final class TextRecognitionPanel: NSView {
         textView.isHorizontallyResizable = false
         textView.textContainer?.widthTracksTextView = true
         textView.textContainerInset = NSSize(width: 0, height: 5)
-        textView.setAccessibilityLabel("识别结果")
         message.alignment = .center
         message.textColor = .secondaryLabelColor
         hint.font = .systemFont(ofSize: 12)
         hint.textColor = .white.withAlphaComponent(0.74)
-        copyButton.title = "复制全文"
         copyButton.bezelStyle = .rounded
         copyButton.isEnabled = false
         copyButton.target = self
         copyButton.action = #selector(copyAll)
         for view in [heading, closeButton, scroll, message, hint, copyButton] { addSubview(view) }
+        applyLanguage(language)
+    }
+
+    func applyLanguage(_ language: AppLanguage) {
+        self.language = language
+        heading.stringValue = language.recognizedText
+        closeButton.toolTip = language.closeRecognition + "  Esc"
+        closeButton.setAccessibilityLabel(language.closeRecognition)
+        textView.setAccessibilityLabel(language.results)
+        copyButton.title = language.copyAll
+        updateMessages()
+    }
+
+    private func updateMessages() {
+        message.stringValue = language[keyPath: messageKey]
+        hint.stringValue = (feedback ?? selectionHint).map { language[keyPath: $0] } ?? ""
     }
 
     @available(*, unavailable)
@@ -72,8 +89,8 @@ final class TextRecognitionPanel: NSView {
         closeButton.frame = NSRect(x: w - 42, y: h - 41, width: 28, height: 28)
         scroll.frame = NSRect(x: 11, y: 54, width: w - 22, height: max(0, h - 105))
         message.frame = NSRect(x: 10, y: h / 2 - 11, width: w - 20, height: 22)
-        hint.frame = NSRect(x: 16, y: 18, width: w - 130, height: 20)
-        copyButton.frame = NSRect(x: w - 109, y: 10, width: 100, height: 36)
+        hint.frame = NSRect(x: 16, y: 18, width: w - 124, height: 20)
+        copyButton.frame = NSRect(x: w - 99, y: 10, width: 90, height: 36)
     }
 
     func finish(_ text: String?, live: Bool = false) {
@@ -83,12 +100,12 @@ final class TextRecognitionPanel: NSView {
         textView.textStorage?.setAttributedString(NSAttributedString(string: value, attributes: [
             .font: NSFont.systemFont(ofSize: 15), .foregroundColor: NSColor.white, .paragraphStyle: paragraph,
         ]))
-        message.stringValue = text == nil ? "识别失败，请重试" : "未识别到文字"
+        messageKey = text == nil ? \.recognitionFailed : \.noText
         message.isHidden = !value.isEmpty
         scroll.isHidden = value.isEmpty
         copyButton.isEnabled = !value.isEmpty
-        selectionHint = live ? "可直接在图上选字" : "可选中文字复制"
-        if !value.isEmpty { hint.stringValue = selectionHint }
+        selectionHint = value.isEmpty ? nil : (live ? \.selectOnImage : \.selectToCopy)
+        updateMessages()
     }
 
     func selectAllText() {
@@ -104,12 +121,14 @@ final class TextRecognitionPanel: NSView {
         guard !text.isEmpty else { return false }
         pasteboard.clearContents()
         let success = pasteboard.setString(text, forType: .string)
-        hint.stringValue = success ? "已复制 ✓" : "复制失败"
+        feedback = success ? \.copied : \.copyFailed
+        updateMessages()
         feedbackTask?.cancel()
         feedbackTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_600_000_000)
             guard !Task.isCancelled, let self else { return }
-            self.hint.stringValue = self.selectionHint
+            self.feedback = nil
+            self.updateMessages()
         }
         return success
     }
@@ -125,7 +144,7 @@ extension ViewerController {
               let pixels = imageView.image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
         clearConfirmation()
         infoPanel.isHidden = true
-        let panel = TextRecognitionPanel()
+        let panel = TextRecognitionPanel(language: language)
         panel.onClose = { [weak self] in self?.dismissRecognition() }
         let surface = recognitionSurface(panel)
         recognition = (panel, surface)

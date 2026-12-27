@@ -92,7 +92,7 @@ extension ViewerController {
     func deferUntilOriginal(_ action: OriginalAction) -> Bool {
         guard previewOriginalSize != nil else { return false }
         pendingAction = action
-        status.stringValue = "正在读取原图…"
+        statusMessage = \.loadingOriginal
         loadOriginal()
         return true
     }
@@ -101,7 +101,7 @@ extension ViewerController {
         guard originalTask == nil, let url = currentURL, let size = previewOriginalSize else { return }
         rawSettleTask?.cancel()
         rawSettleTask = nil
-        if !isCameraPreview { status.stringValue = "正在读取原图…" }
+        if !isCameraPreview { statusMessage = \.loadingOriginal }
         originalTask = Task { @MainActor [weak self, pipeline, isCameraPreview] in
             let original: ViewerImage?
             if let cached { original = cached }
@@ -112,7 +112,7 @@ extension ViewerController {
             guard let original, isCameraPreview || original.originalSize == size else {
                 self.originalTask = nil
                 self.pendingAction = nil
-                self.status.stringValue = "原图读取失败，请重新打开"
+                self.statusMessage = \.originalFailed
                 return
             }
             var prepared: (CGRect, CGImage)?
@@ -127,7 +127,7 @@ extension ViewerController {
                 guard let edit = self.currentEdit, let pixels = edit.render(original.cgImage) else {
                     self.originalTask = nil
                     self.pendingAction = nil
-                    self.status.stringValue = "原图读取失败，请重新打开"
+                    self.statusMessage = \.originalFailed
                     return
                 }
                 if self.pendingAction == nil, !original.isHDR, original.originalSize == size,

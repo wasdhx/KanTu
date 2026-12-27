@@ -50,13 +50,23 @@ enum ImageListing {
 @MainActor
 final class ViewerController: NSObject, NSWindowDelegate {
     unowned let owner: AppDelegate
+    var language: AppLanguage { owner.language }
+    var toolbarLabels: [(AppLanguage) -> Void] = []
+    private var placeholder: KeyPath<AppLanguage, String> = \.welcome {
+        didSet { imageView.placeholder = language[keyPath: placeholder] }
+    }
+    var statusMessage: KeyPath<AppLanguage, String>? {
+        didSet {
+            if let statusMessage { status.stringValue = language[keyPath: statusMessage] }
+        }
+    }
     let window = ViewerWindow(contentRect: NSRect(x: 0, y: 0, width: 1160, height: 740),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
     let imageView = ImageView(frame: .zero)
     let sidebar = ThumbnailSidebar(frame: .zero)
     let pipeline = ImagePipeline()
-    let status = NSTextField(labelWithString: "请选择文件夹")
+    let status = NSTextField(labelWithString: "")
     let gestures = NSTextField(labelWithString: "")
     let rangePicker = NSPopUpButton(frame: .zero, pullsDown: false)
     var favoriteButton: NSButton!
@@ -129,14 +139,12 @@ final class ViewerController: NSObject, NSWindowDelegate {
         super.init()
         window.delegate = self
         window.manualResizeEnded = { [weak self] in self?.rememberResize() }
-        window.title = AppDelegate.displayName
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.tabbingMode = .disallowed
         imageView.directions = owner.directions
         buildInterface()
-        configureRange()
-        updateButtons()
+        applyLanguage()
         window.keyboardNavigationHandler = { [weak self] event in self?.handleKey(event) ?? false }
         imageView.onPage = { [weak self] step in self?.navigate(step, beepAtEdge: false) }
         imageView.onOpen = { [weak self] url in self?.open(url) }
@@ -146,7 +154,34 @@ final class ViewerController: NSObject, NSWindowDelegate {
         }
         sidebar.onSelect = { [weak self] row in self?.go(to: row) }
         sidebar.onVisibleRowsChange = { [weak self] in self?.refreshPreload() }
+    }
+
+    // Relabel views in place. Reopening a photo would discard its viewport,
+    // crop selection, GIF frame and any text selected in the OCR panel.
+    func applyLanguage() {
+        let title = favoritesMode ? language.favorites : language.appName
+        window.title = currentURL.map { $0.lastPathComponent + " — " + title } ?? title
+        imageView.placeholder = language[keyPath: placeholder]
+        if let statusMessage { status.stringValue = language[keyPath: statusMessage] }
+        else if currentURL != nil { updateStatus() }
+        else if placeholder == \.welcome { status.stringValue = language.appName }
+
+        toolbarLabels.forEach { $0(language) }
+        rangePicker.removeAllItems()
+        rangePicker.addItems(withTitles: DisplayRange.allCases.map { $0.title(in: language) })
+        rangePicker.toolTip = language.dynamicRange
+        rangePicker.setAccessibilityLabel(language.dynamicRange)
+        configureRange()
+        sidebar.applyLanguage(language)
+        inspector.applyLanguage(language)
+        recognition?.panel.applyLanguage(language)
+        ratios.applyLanguage(language)
+        if let cropView { updateCropLabel(cropView.selection) }
+        if cropApplied { applyButton.title = language.applied }
+        updateSidebarButtons()
+        updateGIFButton()
         updateZoomLabel()
+        updateButtons()
     }
 
     func captureSessionState() -> SessionWindowState? {
@@ -215,7 +250,7 @@ final class ViewerController: NSObject, NSWindowDelegate {
         panel.canChooseDirectories = directory
         panel.canChooseFiles = !directory
         if !directory { panel.allowedContentTypes = [.image] }
-        panel.prompt = directory ? "打开文件夹" : "打开图片"
+        panel.prompt = directory ? language.openFolder : language.openImage
         panel.beginSheetModal(for: window) { [weak self] response in
             if response == .OK, let url = panel.url { self?.open(url) }
         }
@@ -241,11 +276,12 @@ final class ViewerController: NSObject, NSWindowDelegate {
         index = 0
         pendingViewport = restoring?.viewport
         pendingImagePath = restoring?.imagePath
-        imageView.placeholder = "正在读取图片列表…"
+        placeholder = \.loadingList
         imageView.image = nil
         sidebar.reload(files: [], selected: -1, favorites: [])
-        window.title = favorites ? "收藏夹" : AppDelegate.displayName
-        status.stringValue = imageView.placeholder
+        window.title = favorites ? language.favorites : language.appName
+        statusMessage = placeholder
+        status.toolTip = nil
         updateButtons()
     }
 
@@ -276,13 +312,14 @@ final class ViewerController: NSObject, NSWindowDelegate {
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.pipeline.cancel()
-                self.showEmpty("无法读取图片或文件夹，请检查文件位置和磁盘连接。")
+                self.showEmpty(\.folderFailed)
+                self.statusMessage = nil
                 self.status.stringValue = url.path
             }
         }
     }
 
-    private func showEmpty(_ text: String) {
+    private func showEmpty(_ text: KeyPath<AppLanguage, String>) {
         inspector.clear()
         spaceTap.cancel()
         cancelOriginal()
@@ -292,9 +329,9 @@ final class ViewerController: NSObject, NSWindowDelegate {
         isLoading = false
         pendingViewport = nil
         pendingImagePath = nil
-        imageView.placeholder = text
+        placeholder = text
         imageView.image = nil
-        status.stringValue = text
+        statusMessage = text
         sourcePixels = nil
         wakeControls()
         updateButtons()
@@ -303,8 +340,9 @@ final class ViewerController: NSObject, NSWindowDelegate {
     @objc func showFavorites() {
         guard !owner.favorites.isEmpty else {
             let alert = NSAlert()
-            alert.messageText = "收藏夹暂无图片"
-            alert.informativeText = "浏览图片时点击「收藏」或按 ⌘D，就可以在这里找到。"
+            alert.messageText = language.noFavorites
+            alert.informativeText = language.favoritesHint
+            alert.addButton(withTitle: language.ok)
             alert.beginSheetModal(for: window)
             return
         }
@@ -344,8 +382,8 @@ final class ViewerController: NSObject, NSWindowDelegate {
         reloadSidebar()
         if currentURL == nil {
             pipeline.cancel()
-            window.title = "收藏夹"
-            showEmpty("收藏夹中没有可用的图片")
+            window.title = language.favorites
+            showEmpty(\.emptyFavorites)
         } else if current != currentURL {
             showImage()
         } else {
@@ -366,7 +404,7 @@ final class ViewerController: NSObject, NSWindowDelegate {
         movingBackward = false
         reloadSidebar()
         guard let url = currentURL else {
-            showEmpty(favoritesMode ? "没有可用的收藏图片，请检查原图和磁盘连接。" : "这个文件夹中没有支持的图片")
+            showEmpty(favoritesMode ? \.missingFavorites : \.emptyFolder)
             return
         }
         scheduleHide()
@@ -409,16 +447,16 @@ final class ViewerController: NSObject, NSWindowDelegate {
         // on cache hits. The existing frame stays until the next one is ready.
         loadingIndicatorTask?.cancel()
         if imageView.image == nil {
-            imageView.placeholder = "正在打开图片…"
+            placeholder = \.loadingImage
         } else {
             loadingIndicatorTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 150_000_000)
                 guard !Task.isCancelled, let self, self.isLoading else { return }
-                self.imageView.placeholder = "正在打开图片…"
+                self.placeholder = \.loadingImage
                 self.imageView.image = nil
             }
         }
-        window.title = url.lastPathComponent + " — " + (favoritesMode ? "收藏夹" : AppDelegate.displayName)
+        window.title = url.lastPathComponent + " — " + (favoritesMode ? language.favorites : language.appName)
         if sidebarVisible { sidebar.select(index) }
         updateButtons()
         updateStatus()
@@ -448,7 +486,7 @@ final class ViewerController: NSObject, NSWindowDelegate {
                 self.startGIFIfNeeded(url)
             } else {
                 self.imageView.image = nil
-                self.imageView.placeholder = "图片已损坏或暂时无法打开"
+                self.placeholder = \.damagedImage
             }
             self.pendingViewport = nil
             self.updateStatus()

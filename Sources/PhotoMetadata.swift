@@ -5,27 +5,32 @@ import Darwin
 /// Display-only properties of the source file. Reading them never requests decoded pixels.
 struct PhotoMetadata: Sendable {
     let fileBytes: Int64?
-    var fileSizeText: String? {
+    func fileSizeText(in language: AppLanguage) -> String? {
         guard let fileBytes else { return nil }
-        if fileBytes < 1000 { return "\(fileBytes) 字节" }
+        if fileBytes < 1000 { return language.bytes(fileBytes) }
         return ByteCountFormatter.string(fromByteCount: fileBytes, countStyle: .file)
     }
 
     let camera: String?
     let lens: String?
-    let focalLength: String?
+    private let focalMM: String?
+    private let equivalentMM: String?
+
+    func focalLength(in language: AppLanguage) -> String? {
+        let focal = focalMM.map { $0 + " mm" }
+        let equivalent = equivalentMM.map { language.equivalent($0) }
+        if let focal, let equivalent { return focal + " · " + equivalent }
+        return focal ?? equivalent
+    }
+
     let aperture: String?
     let shutter: String?
     let iso: String?
     let exposureBias: String?
     let captureDate: String?
 
-    var rows: [(label: String, value: String)] {
-        let fields = [
-            ("相机", camera), ("镜头", lens), ("焦距", focalLength), ("光圈", aperture),
-            ("快门", shutter), ("ISO", iso), ("曝光补偿", exposureBias), ("拍摄时间", captureDate)
-        ]
-        return fields.compactMap { label, value in value.map { (label, $0) } }
+    var hasCaptureInfo: Bool {
+        [camera, lens, focalMM, equivalentMM, aperture, shutter, iso, exposureBias, captureDate].contains { $0 != nil }
     }
 
     static func read(from url: URL) -> PhotoMetadata {
@@ -89,10 +94,8 @@ struct PhotoMetadata: Sendable {
         }
 
         // Use the recorded 35 mm equivalent only. A crop factor cannot be inferred from pixel dimensions.
-        let focal = positive(kCGImagePropertyExifFocalLength).map { decimal($0) + " mm" }
-        let equivalent = positive(kCGImagePropertyExifFocalLenIn35mmFilm).map { "等效 " + decimal($0) + " mm" }
-        if let focal, let equivalent { focalLength = focal + " · " + equivalent }
-        else { focalLength = focal ?? equivalent }
+        focalMM = positive(kCGImagePropertyExifFocalLength).map { decimal($0) }
+        equivalentMM = positive(kCGImagePropertyExifFocalLenIn35mmFilm).map { decimal($0) }
 
         // ApertureValue and ShutterSpeedValue use APEX units, unlike FNumber and ExposureTime.
         let fNumber = positive(kCGImagePropertyExifFNumber)

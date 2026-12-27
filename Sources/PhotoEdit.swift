@@ -106,15 +106,16 @@ extension ViewerController {
         dismissRecognition()
         viewportBeforeCrop = imageView.captureViewport()
         imageView.fit()
-        crop.onChange = { [weak self] rect in
-            self?.cropLabel.stringValue = "裁切    \(Int(rect.width)) × \(Int(rect.height)) px"
-        }
+        crop.onChange = { [weak self] rect in self?.updateCropLabel(rect) }
         updateGIFPlayback()
         root.addSubview(crop, positioned: .above, relativeTo: imageView)
         resetCrop()
         wakeControls()
         root.needsLayout = true
         root.layoutSubtreeIfNeeded()
+    }
+    func updateCropLabel(_ rect: CGRect) {
+        cropLabel.stringValue = "\(language.crop)    \(Int(rect.width)) × \(Int(rect.height)) px"
     }
     @objc func resetCrop() {
         ratios.selectedSegment = 0
@@ -125,11 +126,11 @@ extension ViewerController {
     func clearConfirmation() {
         confirmationTask?.cancel()
         cropApplied = false
-        applyButton.title = "应用裁切"
+        applyButton.title = language.applyCrop
     }
     @objc func applyCrop() {
         guard cropView != nil else { return }
-        applyButton.title = "应用中…"
+        applyButton.title = language.applying
         applyButton.displayIfNeeded()
         endCrop(apply: true)
     }
@@ -144,7 +145,7 @@ extension ViewerController {
             displayEdit(edit)
             if currentEdit == edit {
                 cropApplied = true
-                applyButton.title = "已应用 ✓"
+                applyButton.title = language.applied
                 confirmationTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 1_150_000_000)
                     guard !Task.isCancelled, let self else { return }
@@ -168,8 +169,8 @@ extension ViewerController {
         else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + "-编辑.png"
-        panel.prompt = "保存副本"
+        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + language.editedSuffix
+        panel.prompt = language.saveCopy
         panel.beginSheetModal(for: window) { [weak self] response in
             self?.checkDisplayResolution()
             guard response == .OK, let target = panel.url, let self else { return }
@@ -177,7 +178,7 @@ extension ViewerController {
                 try Self.writeCopy(pixels, to: target, original: url)
             } catch {
                 let alert = NSAlert(error: error)
-                alert.messageText = "无法写入图片副本，请使用新的文件名"
+                alert.messageText = self.language.saveFailed
                 alert.beginSheetModal(for: self.window)
             }
         }

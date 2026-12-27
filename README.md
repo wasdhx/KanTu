@@ -1,14 +1,18 @@
+<p align="center">
+  <strong>简体中文</strong> &nbsp; | &nbsp; <a href="./README.en.md">English</a>
+</p>
+
 <img src="Assets/AppIcon.png" alt="看图应用图标" width="96" align="right">
 
 # 看图
 
-**zmo** · macOS · [MIT 许可证](LICENSE)
+**KanTu** · macOS · Swift + AppKit · [MIT 许可证](LICENSE) · 作者 zmo
 
-一款用 Swift 和 AppKit 开发的 macOS 本地图片浏览器。打开一张照片，就能用触控板或方向键浏览整个文件夹。支持相邻照片预加载、HDR、GIF、本地文字识别和多窗口选片。
+打开一张照片，就能用触控板或方向键浏览整个文件夹。「看图」会提前加载相邻照片，方便你快速翻看 RAW 原片、收藏喜欢的照片，或并排打开多个窗口对比细节。支持 HDR、GIF 动图和本机文字识别。
 
-**[下载看图 1.7.3](https://github.com/wasdhx/KanTu/releases/download/v1.7.3/KanTu-1.7.3-macOS-arm64.zip)**　Apple 芯片 · 1.09 MB　|　[安装说明](#下载安装)　|　[快捷键](#看图与选片)　|　[RAW 快速翻页](#快速浏览-raw-原片)
+**[下载看图 1.8.0](https://github.com/wasdhx/KanTu/releases/download/v1.8.0/KanTu-1.8.0-macOS-arm64.zip)**　Apple 芯片 · macOS 11 及以上 · 1.11 MB · 首次打开可选简体中文或 English
 
-使用「看图」时遇到问题，可以通过 [cnczmo@gmail.com](mailto:cnczmo@gmail.com) 联系我。
+[安装说明](#下载安装) · [切换语言](#选择语言) · [快捷键](#看图与选片) · [RAW 快速翻页](#快速浏览-raw-原片) · [从源码构建](#从源码构建) · [问题反馈](mailto:cnczmo@gmail.com)
 
 ![用看图浏览梵高《麦田与柏树》，右侧缩略图居中显示当前画作，爱心标记收藏状态](Docs/Screenshots/browse.webp)
 
@@ -24,20 +28,17 @@
 
 ### 下载安装
 
-在 [版本发布页](https://github.com/wasdhx/KanTu/releases) 下载适用于 Apple 芯片 Mac 的 ZIP 安装包。解压后将「看图.app」拖到「应用程序」文件夹。此版本采用本机签名，未经 Apple 公证，macOS 可能会阻止首次打开。
+从 [1.8.0 发布页](https://github.com/wasdhx/KanTu/releases/tag/v1.8.0) 下载 ZIP 文件，解压后将「看图.app」拖到「应用程序」文件夹。中英文使用同一个安装包。应用采用本机签名，未经 Apple 公证，macOS 可能会阻止首次打开。
 
-### 从源码构建
+### 选择语言
 
-在 Mac 上准备好 Swift 编译器、macOS 26 或更新的 SDK 和 `make`，在项目根目录运行以下命令。
+首次打开 1.8.0 时，点击 **简体中文** 或 **English**。从 Finder 打开图片时，选完语言就会显示这张图片。直接关闭选择窗不会保存语言，下次启动时可以重新选择。
 
-```sh
-make build
-open ".build/看图.app"
-```
+<img src="Docs/Screenshots/language.webp" alt="首次启动时选择简体中文或 English" width="432">
 
-构建脚本按当前 Mac 的处理器架构编译并进行本机签名。应用的最低部署目标是 macOS 11，液态玻璃、HDR 和文字识别等功能受系统版本及硬件支持限制。
+之后点击右上角的齿轮或按 `⌘,`，在「界面语言」（Language）一栏随时切换。切换后所有浏览窗口立即更新，收藏、浏览位置、当前缩放和临时编辑都会保留。系统文件对话框中的部分文字跟随 macOS 的语言设置。
 
-把照片拖入窗口，用 **← / →** 翻页，按 **T** 切换右侧预览，按 **I** 查看文件大小和拍摄信息。**双击空格**即可收藏。收藏、浏览位置和偏好设置保存在本机。
+[查看中文设置窗口](Docs/Screenshots/settings.webp) · [查看英文设置窗口](Docs/Screenshots/en/settings.webp)
 
 ## 窗口与浏览设置
 
@@ -138,19 +139,31 @@ macOS 26 及以上使用系统液态玻璃，早期系统使用原生模糊材�
 
 在 macOS 14 或更新系统上，左上角照片信息面板可以切换「HDR 高」「HDR 适中」与「SDR」。HDR 亮度取决于原图和屏幕。显示器仅提供标准动态范围时，将指针移到照片信息面板底部的手势图标上，可查看「HDR 图源 / SDR 屏幕」。切换显示模式不会改写原始照片。
 
-## 本地开发
+## 从源码构建
+
+在 Mac 上准备好 Swift 编译器、macOS 26 或更新的 SDK 和 `make`，在项目根目录运行以下命令。
+
+```sh
+make build
+open ".build/看图.app"
+```
+
+构建脚本按当前 Mac 的处理器架构编译并进行本机签名。应用的最低部署目标是 macOS 11，液态玻璃、HDR 和文字识别等功能受系统版本及硬件支持限制。
+
+### 本地开发
 
 要额外测试相机原片，可将至少两张系统支持且有内嵌预览的 RAW 风景照片放入单独的测试目录，运行 `KANTU_RAW_FIXTURES=/path/to/raw make test`。测试会在临时偏好设置中打开这些文件，不会改写原片。
 
 图标原图保存在 `Assets/AppIcon.png`。构建时 `Tools/CompressIcon.swift` 保留 128 像素及以下的原始图标，对 256、512、1024 像素的版本分档使用 JPEG 2000 压缩。未压缩的图标包在 `.build/AppIcon-original.icns`。
 
-在项目根目录运行 `make`，使用 macOS 自带框架和 Swift 编译器生成 `.build/看图.app`。代码和测试均使用独立的原生窗口。运行 `make test` 会临时显示测试窗口，使用临时目录及独立偏好设置，覆盖 GIF 播放、文字识别、手势、原始尺寸、缩略图、预加载、多窗口、会话恢复、损坏文件和动态范围切换等场景。HDR 测试样本在 macOS 15 及以上系统中生成。
+在项目根目录运行 `make`，使用 macOS 自带框架和 Swift 编译器生成 `.build/看图.app`。代码和测试均使用独立的原生窗口。运行 `make test` 会临时显示测试窗口，使用临时目录及独立偏好设置，覆盖首次选择语言、中英文切换、GIF 播放、文字识别、手势、原始尺寸、缩略图、预加载、多窗口、会话恢复、损坏文件和动态范围切换等场景。HDR 测试样本在 macOS 15 及以上系统中生成。
 
 - `Sources/ViewerController.swift` 和 `Sources/ViewerLayout.swift` 负责窗口、文件列表、收藏夹和工具栏。
 - `Sources/ViewerChrome.swift` 管理工具栏显示和键盘翻页，`Sources/PhotoEdit.swift` 与 `Sources/CropSelection.swift` 负责编辑和导出。
 - `Sources/ThumbnailSidebar.swift` 负责右侧缩略图及异步复用。
 - `Sources/ImageView.swift` 负责画布、触控板、HDR 显示和像素比例。
-- `Sources/GestureSettings.swift` 负责浏览设置面板、原始尺寸、窗口跟随和触控板偏好。
+- `Sources/AppLanguage.swift` 管理中英文文案和本机语言偏好，`Sources/LanguagePicker.swift` 提供首次启动的选择窗口。
+- `Sources/GestureSettings.swift` 负责浏览设置面板、语言切换、原始尺寸、窗口跟随和触控板偏好。
 - `Sources/AdaptiveWindow.swift`、`Sources/WindowResize.swift` 和 `Sources/PhotoWindowGeometry.swift` 负责手动拉伸与自动调整窗口。
 - `Sources/PhotoInspector.swift` 与 `Sources/PhotoMetadata.swift` 负责按需读取和显示拍摄参数。`Sources/FavoriteShortcut.swift` 处理空格快捷键与收藏反馈。
 - `Sources/ImagePipeline.swift` 对接相邻图片缓存与解码队列，`Sources/OriginalResolution.swift` 负责按需读取原图。
@@ -168,10 +181,16 @@ Copyright © 2026 zmo。项目采用 [MIT 许可证](LICENSE)。构建时会将�
 
 ## 截图中的画作
 
-截图在 macOS 上使用「看图」1.7.2 拍摄。文森特·梵高的以下作品图像由纽约大都会艺术博物馆通过 [Open Access（CC0）](https://www.metmuseum.org/hubs/open-access) 提供。画作仅用于演示，安装包不含这些图片。
+中英文截图在 macOS 上使用「看图」1.8.0 拍摄。文森特·梵高的以下作品图像由纽约大都会艺术博物馆通过 [Open Access（CC0）](https://www.metmuseum.org/hubs/open-access) 提供。画作仅用于演示，安装包不含这些图片。
 
-- 浏览与收藏 · [《麦田与柏树》](https://www.metmuseum.org/art/collection/search/436535)
+- 浏览、收藏与设置 · [《麦田与柏树》](https://www.metmuseum.org/art/collection/search/436535)
 - 原始尺寸 · [《鸢尾花》](https://www.metmuseum.org/art/collection/search/436528)
 - 照片信息 · [《盛开的果园》](https://www.metmuseum.org/art/collection/search/436527)，面板中的拍摄时间来自馆藏数字照片
 - 裁切预览 · [《橄榄树》](https://www.metmuseum.org/art/collection/search/437998)
-- 侧栏缩略图还展示了[《戴草帽的自画像》](https://www.metmuseum.org/art/collection/search/436532)和[《玫瑰》](https://www.metmuseum.org/art/collection/search/436534)
+- 同组画作 · [《柏树》](https://www.metmuseum.org/art/collection/search/437980)、[《戴草帽的自画像》](https://www.metmuseum.org/art/collection/search/436532)、[《玫瑰》](https://www.metmuseum.org/art/collection/search/436534)
+
+## 问题反馈
+
+使用「看图」时遇到问题，可以通过 [cnczmo@gmail.com](mailto:cnczmo@gmail.com) 联系我。
+
+[回到顶部](#看图) · [English](./README.en.md)

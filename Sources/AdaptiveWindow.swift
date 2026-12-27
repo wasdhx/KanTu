@@ -70,9 +70,9 @@ extension ViewerController {
 
     @objc func compactMenu(_ sender: NSButton) {
         let menu = NSMenu()
-        for (title, selector) in [("打开文件夹…", #selector(openFolder)), ("打开图片…", #selector(openFile)),
-                                  ("上一张", #selector(previous)), ("下一张", #selector(next)),
-                                  ("沉浸看图", #selector(toggleImmersion)),("照片信息", #selector(toggleInfo))] {
+        for (title, selector) in [(language.openFolder + "…", #selector(openFolder)), (language.openImage + "…", #selector(openFile)),
+                                  (language.previous, #selector(previous)), (language.next, #selector(next)),
+                                  (language.immersive, #selector(toggleImmersion)),(language.photoInfo, #selector(toggleInfo))] {
             let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
             item.target = self
             menu.addItem(item)

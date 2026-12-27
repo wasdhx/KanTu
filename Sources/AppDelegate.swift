@@ -4,12 +4,15 @@ import AppKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    static let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "看图"
-
     let defaults: UserDefaults
     let sessions: SessionStateStore
     private(set) var directions: GestureDirections
-    private lazy var settings = GestureSettingsPanel { [weak self] in self?.applyDirections($0) }
+    private(set) var language: AppLanguage
+    private(set) var languagePicker: LanguagePicker?
+    private lazy var settings = GestureSettingsPanel(
+        onChange: { [weak self] in self?.applyDirections($0) },
+        onLanguageChange: { [weak self] in self?.changeLanguage($0) }
+    )
     private(set) var windows: [ViewerController] = []
     private(set) var favorites: [String]
     private(set) var positions: [String: String]
@@ -22,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        language = AppLanguage.saved(in: defaults) ?? .simplifiedChinese
         sessions = SessionStateStore(defaults: defaults)
         directions = GestureDirections(defaults: defaults)
         favorites = defaults.stringArray(forKey: favoriteKey) ?? []
@@ -39,6 +43,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        if AppLanguage.saved(in: defaults) != nil {
+            finishOpeningWindows()
+            return
+        }
+
+        // Until the first choice, no menu or Dock action may open a viewer.
+        let menu = NSMenu()
+        let app = NSMenu(title: "看图 · KanTu")
+        let item = NSMenuItem(title: app.title, action: nil, keyEquivalent: "")
+        item.submenu = app
+        menu.addItem(item)
+        app.addItem(withTitle: "退出 / Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "关闭 / Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        NSApp.mainMenu = menu
+        let picker = LanguagePicker { [weak self] choice in
+            guard let self, !self.didFinishLaunching else { return }
+            self.language = choice
+            choice.save(to: self.defaults)
+            self.finishOpeningWindows()
+            self.languagePicker?.close()
+            self.languagePicker = nil
+        }
+        languagePicker = picker
+        picker.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func finishOpeningWindows() {
         buildMenu()
         didFinishLaunching = true
         // Explicit Finder opens take precedence over the previous session.
@@ -69,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 firstPreview = ImagePreloadCache.preparing(first, hdr: hdr)
             }
             pendingLaunchURLs.append(contentsOf: urls)
+            languagePicker?.makeKeyAndOrderFront(nil)
             return
         }
         for url in urls {
@@ -114,13 +147,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard window.attachedSheet == nil else { return }
         active?.spaceTap.cancel()
-        settings.sync(directions)
+        settings.sync(directions, language: language)
         window.beginSheet(settings) { [weak self, weak window] _ in
             // AppKit can still report an attached sheet in this callback.
             DispatchQueue.main.async { [weak self, weak window] in
                 self?.windows.first { $0.window === window }?.followCurrentPhoto()
             }
         }
+    }
+
+    private func changeLanguage(_ choice: AppLanguage) {
+        guard choice != language else { return }
+        language = choice
+        choice.save(to: defaults)
+        settings.sync(directions, language: language)
+        buildMenu()
+        for viewer in windows { viewer.applyLanguage() }
     }
 
     func applyDirections(_ value: GestureDirections) {
@@ -166,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let snapshots = (hidden + ordered).compactMap { $0.captureSessionState() }
         let state = SessionState(formatVersion: SessionState.currentFormatVersion, windows: snapshots)
         do { try sessions.save(state) }
-        catch { NSLog("保存看图窗口失败 %@", error.localizedDescription) }
+        catch { NSLog("Failed to save the KanTu session: %@", error.localizedDescription) }
     }
 
     func didClose(_ controller: ViewerController) {
@@ -184,6 +226,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard didFinishLaunching else {
+            languagePicker?.makeKeyAndOrderFront(nil)
+            return true
+        }
         if windows.isEmpty { newWindow() }
         else if !flag { active?.window.deminiaturize(nil) }
         return true
@@ -193,50 +239,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         NSApp.mainMenu = menu
         func submenu(_ title: String) -> NSMenu {
-            let item = NSMenuItem()
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             menu.addItem(item)
             let result = NSMenu(title: title)
             item.submenu = result
             return result
         }
-        let app = submenu(Self.displayName)
-        app.addItem(withTitle: "关于" + Self.displayName, action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let app = submenu(language.appName)
+        app.command(language.about, "") { [weak self] in
+            guard let self else { return }
+            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: self.language.appName])
+        }
         app.addItem(.separator())
-        app.command("设置…", ",") { [weak self] in self?.active?.showSettings() }
+        app.command(language.settingsMenu, ",") { [weak self] in self?.active?.showSettings() }
         app.addItem(.separator())
-        app.addItem(withTitle: "退出" + Self.displayName, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let file = submenu("文件")
-        file.command("新建窗口", "n") { [weak self] in self?.newWindow() }
-        file.command("复制当前窗口", "n", shift: true) { [weak self] in self?.duplicateWindow() }
+        app.addItem(withTitle: language.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let file = submenu(language.file)
+        file.command(language.newWindow, "n") { [weak self] in self?.newWindow() }
+        file.command(language.duplicateWindow, "n", shift: true) { [weak self] in self?.duplicateWindow() }
         file.addItem(.separator())
-        file.command("打开图片…", "o") { [weak self] in self?.active?.openFile() }
-        file.command("打开文件夹…", "o", shift: true) { [weak self] in self?.active?.openFolder() }
+        file.command(language.openImage + "…", "o") { [weak self] in self?.active?.openFile() }
+        file.command(language.openFolder + "…", "o", shift: true) { [weak self] in self?.active?.openFolder() }
         file.addItem(.separator())
-        file.command("收藏或取消收藏", "d") { [weak self] in self?.active?.toggleFavorite() }
-        file.command("打开收藏夹", "d", shift: true) { [weak self] in self?.active?.showFavorites() }
+        file.command(language.toggleFavorite, "d") { [weak self] in self?.active?.toggleFavorite() }
+        file.command(language.openFavorites, "d", shift: true) { [weak self] in self?.active?.showFavorites() }
         file.addItem(.separator())
-        file.command("保存 PNG 副本…", "s", shift: true) { [weak self] in self?.active?.exportCopy() }
-        file.command("关闭窗口", "w") { [weak self] in self?.active?.window.performClose(nil) }
+        file.command(language.savePNG, "s", shift: true) { [weak self] in self?.active?.exportCopy() }
+        file.command(language.closeWindow, "w") { [weak self] in self?.active?.window.performClose(nil) }
 
-        let view = submenu("显示")
-        view.command("原始尺寸（100%）", "0") { [weak self] in self?.active?.actualSize() }
-        view.command("适应窗口", "9") { [weak self] in self?.active?.fit() }
-        view.command("放大", "=") { [weak self] in self?.active?.zoomIn() }
-        view.command("缩小", "-") { [weak self] in self?.active?.zoomOut() }
+        let view = submenu(language.view)
+        view.command(language.actualSize, "0") { [weak self] in self?.active?.actualSize() }
+        view.command(language.fit, "9") { [weak self] in self?.active?.fit() }
+        view.command(language.zoomIn, "=") { [weak self] in self?.active?.zoomIn() }
+        view.command(language.zoomOut, "-") { [weak self] in self?.active?.zoomOut() }
         view.addItem(.separator())
-        view.command("显示或隐藏缩略图", "t") { [weak self] in self?.active?.toggleSidebar() }
-        view.command("沉浸看图", "i") { [weak self] in self?.active?.toggleImmersion() }
-        view.command("照片信息", "i", shift:true) { [weak self] in self?.active?.toggleInfo() }
-        let edit = submenu("编辑")
-        edit.command("识别图片文字", "l") { [weak self] in self?.active?.toggleTextRecognition() }
-        edit.command("向左旋转", "r") { [weak self] in self?.active?.rotateLeft() }
-        edit.command("向右旋转", "r", shift:true) { [weak self] in self?.active?.rotateRight() }
-        edit.command("裁切", "k") { [weak self] in self?.active?.startCrop() }
-        edit.command("还原原图", "z") { [weak self] in self?.active?.resetEdits() }
-        let windowsMenu = submenu("窗口")
+        view.command(language.toggleThumbnails, "t") { [weak self] in self?.active?.toggleSidebar() }
+        view.command(language.immersive, "i") { [weak self] in self?.active?.toggleImmersion() }
+        view.command(language.photoInfo, "i", shift:true) { [weak self] in self?.active?.toggleInfo() }
+        let edit = submenu(language.edit)
+        edit.command(language.recognize, "l") { [weak self] in self?.active?.toggleTextRecognition() }
+        edit.command(language.rotateLeft, "r") { [weak self] in self?.active?.rotateLeft() }
+        edit.command(language.rotateRight, "r", shift:true) { [weak self] in self?.active?.rotateRight() }
+        edit.command(language.crop, "k") { [weak self] in self?.active?.startCrop() }
+        edit.command(language.revert, "z") { [weak self] in self?.active?.resetEdits() }
+        let windowsMenu = submenu(language.window)
         NSApp.windowsMenu = windowsMenu
-        windowsMenu.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windowsMenu.addItem(withTitle: "将所有窗口移到前面", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        windowsMenu.addItem(withTitle: language.minimize, action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowsMenu.addItem(withTitle: language.bringAllToFront, action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
     }
 }
 

@@ -3,7 +3,6 @@ import AppKit
 // The glass parent provides the material. Draw only the selected capsule
 // here so a second, opaque segmented-control bezel never covers the glass.
 final class CropRatioPicker: NSControl {
-    private let labels = ["自由", "原始", "1:1", "4:3", "16:9"]
     private var buttons: [NSButton] = []
     var selectedSegment = 0 {
         didSet {
@@ -19,15 +18,23 @@ final class CropRatioPicker: NSControl {
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 280, height: 38))
-        setAccessibilityLabel("裁切比例")
-        for (index, label) in labels.enumerated() {
-            let button = NSButton(title: label, target: self, action: #selector(choose(_:)))
-            button.frame = NSRect(x: index * 56, y: 3, width: 56, height: 32)
+        var x = 0
+        for (index, width) in [54, 70, 48, 48, 60].enumerated() {
+            let button = NSButton(title: "", target: self, action: #selector(choose(_:)))
+            button.frame = NSRect(x: x, y: 3, width: width, height: 32)
+            x += width
             button.isBordered = false
             button.tag = index
-            button.setAccessibilityLabel("裁切比例 " + label)
             addSubview(button)
             buttons.append(button)
+        }
+    }
+
+    func applyLanguage(_ language: AppLanguage) {
+        setAccessibilityLabel(language.cropRatio)
+        for (button, label) in zip(buttons, [language.free, language.original, "1:1", "4:3", "16:9"]) {
+            button.title = label
+            button.setAccessibilityLabel(language.cropRatio + " " + label)
         }
     }
 

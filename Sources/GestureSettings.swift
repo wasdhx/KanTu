@@ -31,34 +31,48 @@ struct GestureDirections: Equatable {
 
 final class GestureSettingsPanel: NSPanel {
     private let onChange: (GestureDirections) -> Void
+    private let onLanguageChange: (AppLanguage) -> Void
+    private var language = AppLanguage.simplifiedChinese
+    private let heading = NSTextField(labelWithString: "")
+    private let note = NSTextField(labelWithString: "")
+    private let done = NSButton()
+    private let languageLabel = NSTextField(labelWithString: "")
+    let languagePicker = NSSegmentedControl(labels: AppLanguage.allCases.map(\.name),
+                                            trackingMode: .selectOne, target: nil, action: nil)
+    private var rows: [(NSTextField, NSSwitch, KeyPath<AppLanguage, String>)] = []
     let followSwitch = NSSwitch()
     private let followHint = NSTextField(labelWithString: "")
     private let panSwitch = NSSwitch()
     private let pageSwitch = NSSwitch()
     let nativeSwitch = NSSwitch()
-    let gaps = NSSegmentedControl(labels: ["柔化背景", "等比铺满"], trackingMode: .selectOne, target: nil, action: nil)
-    private let gapLabel = NSTextField(labelWithString: "照片未铺满时")
+    let gaps = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil)
+    private let gapLabel = NSTextField(labelWithString: "")
     private let nativeHint = NSTextField(labelWithString: "")
     private let panHint = NSTextField(labelWithString: "")
     private let pageHint = NSTextField(labelWithString: "")
 
-    init(onChange: @escaping (GestureDirections) -> Void) {
+    init(onChange: @escaping (GestureDirections) -> Void, onLanguageChange: @escaping (AppLanguage) -> Void) {
+        self.onLanguageChange = onLanguageChange
         self.onChange = onChange
-        let size = NSSize(width: 422, height: 421)
+        let size = NSSize(width: 464, height: 470)
         super.init(contentRect: NSRect(origin: .zero, size: size),
                    styleMask: [.titled], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         guard let root = contentView else { return }
-        let heading = NSTextField(labelWithString: "浏览设置")
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
         let separator = NSBox()
         separator.boxType = .separator
-        let done = NSButton(title: "完成", target: self, action: #selector(dismissSettings))
+        languagePicker.target = self
+        languagePicker.action = #selector(languageChanged)
+        languagePicker.segmentStyle = .rounded
+        languageLabel.font = .systemFont(ofSize: 14, weight: .medium)
+        done.bezelStyle = .rounded
+        done.target = self
+        done.action = #selector(dismissSettings)
         done.keyEquivalent = "\r"
-        let note = NSTextField(labelWithString: "自动保存，适用于所有看图窗口")
         note.font = .systemFont(ofSize: 12)
         note.textColor = .secondaryLabelColor
-        for view in [heading, separator, note, done] {
+        for view in [heading, languageLabel, languagePicker, separator, note, done] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -68,9 +82,14 @@ final class GestureSettingsPanel: NSPanel {
             root.heightAnchor.constraint(equalToConstant: size.height),
             heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 22),
             heading.topAnchor.constraint(equalTo: root.topAnchor, constant: 19),
+            languageLabel.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
+            languageLabel.centerYAnchor.constraint(equalTo: languagePicker.centerYAnchor),
+            languagePicker.topAnchor.constraint(equalTo: root.topAnchor, constant: 55),
+            languagePicker.trailingAnchor.constraint(equalTo: separator.trailingAnchor),
+            languagePicker.widthAnchor.constraint(equalToConstant: 216),
             separator.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -22),
-            separator.topAnchor.constraint(equalTo: root.topAnchor, constant: 159),
+            separator.topAnchor.constraint(equalTo: root.topAnchor, constant: 208),
             separator.heightAnchor.constraint(equalToConstant: 1),
             done.trailingAnchor.constraint(equalTo: separator.trailingAnchor),
             done.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -17),
@@ -79,12 +98,12 @@ final class GestureSettingsPanel: NSPanel {
             note.centerYAnchor.constraint(equalTo: done.centerYAnchor)
         ])
 
-        func row(_ name: String, _ control: NSSwitch, _ hint: NSTextField, top: CGFloat) {
-            let label = NSTextField(labelWithString: name)
+        func row(_ name: KeyPath<AppLanguage, String>, _ control: NSSwitch, _ hint: NSTextField, top: CGFloat) {
+            let label = NSTextField(labelWithString: "")
             label.font = .systemFont(ofSize: 14, weight: .medium)
             hint.font = .systemFont(ofSize: 12)
             hint.textColor = .secondaryLabelColor
-            control.setAccessibilityLabel(name)
+            rows.append((label, control, name))
             control.target = self
             control.action = #selector(changed)
             for view in [label, hint, control] {
@@ -101,10 +120,9 @@ final class GestureSettingsPanel: NSPanel {
             ])
         }
 
-        row("按原始尺寸查看", nativeSwitch, nativeHint, top: 57)
+        row(\.native, nativeSwitch, nativeHint, top: 106)
         gaps.target = self
         gaps.action = #selector(changed)
-        gaps.setAccessibilityLabel("照片未铺满时")
         gaps.segmentStyle = .rounded
         gapLabel.font = .systemFont(ofSize: 13)
         for item in [gapLabel, gaps] as [NSView] {
@@ -114,33 +132,49 @@ final class GestureSettingsPanel: NSPanel {
         NSLayoutConstraint.activate([
             gapLabel.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
             gapLabel.centerYAnchor.constraint(equalTo: gaps.centerYAnchor),
-            gaps.topAnchor.constraint(equalTo: root.topAnchor, constant: 111),
+            gaps.topAnchor.constraint(equalTo: root.topAnchor, constant: 160),
             gaps.trailingAnchor.constraint(equalTo: separator.trailingAnchor),
-            gaps.widthAnchor.constraint(equalToConstant: 184)
+            gaps.widthAnchor.constraint(equalTo: languagePicker.widthAnchor)
         ])
-        row("窗口跟随照片比例", followSwitch, followHint, top: 175)
-        row("反转上下平移方向", panSwitch, panHint, top: 239)
-        row("反转左右翻页方向", pageSwitch, pageHint, top: 303)
+        row(\.followPhoto, followSwitch, followHint, top: 224)
+        row(\.reversePan, panSwitch, panHint, top: 288)
+        row(\.reversePaging, pageSwitch, pageHint, top: 352)
     }
 
-    func sync(_ directions: GestureDirections) {
+    func sync(_ directions: GestureDirections, language: AppLanguage) {
+        self.language = language
+        heading.stringValue = language.settings
+        done.title = language.done
+        note.stringValue = language.settingsNote
+        languageLabel.stringValue = language.languageLabel
+        languagePicker.setAccessibilityLabel(language.languageLabel)
+        languagePicker.selectedSegment = AppLanguage.allCases.firstIndex(of: language)!
+        gapLabel.stringValue = language.gaps
+        gaps.setAccessibilityLabel(language.gaps)
+        gaps.setLabel(language.blur, forSegment: 0)
+        gaps.setLabel(language.fill, forSegment: 1)
+        for (label, control, key) in rows {
+            label.stringValue = language[keyPath: key]
+            control.setAccessibilityLabel(label.stringValue)
+        }
         followSwitch.state = directions.followPhoto ? .on : .off
-        followHint.stringValue = directions.followPhoto ? "可自由拉伸，翻页时按新照片比例调整。" : "翻页时保持当前窗口大小。"
+        followHint.stringValue = directions.followPhoto ? language.followOn : language.followOff
         gaps.selectedSegment = directions.fillGaps ? 1 : 0
         gaps.isEnabled = directions.openAtNativeSize
         gapLabel.textColor = directions.openAtNativeSize ? .labelColor : .secondaryLabelColor
         nativeSwitch.state = directions.openAtNativeSize ? .on : .off
         nativeHint.stringValue = directions.openAtNativeSize
-            ? (directions.fillGaps ? "优先以 100% 显示，留白时放大至铺满窗口。" : "保持 100%，用照片的柔化背景填充留白。")
-            : "打开和翻页时自动适应窗口，显示整张照片。"
+            ? (directions.fillGaps ? language.nativeFill : language.nativeBlur) : language.nativeFit
         panSwitch.state = directions.reverseVerticalPan ? .on : .off
         pageSwitch.state = directions.reversePaging ? .on : .off
-        panHint.stringValue = directions.reverseVerticalPan
-            ? "放大后，图片上下移动的方向与系统滚动相反。"
-            : "放大后，图片上下移动的方向跟随系统滚动。"
-        pageHint.stringValue = directions.reversePaging
-            ? "整图时，双指左滑看上一张，右滑看下一张。"
-            : "整图时，双指左滑看下一张，右滑看上一张。"
+        panHint.stringValue = directions.reverseVerticalPan ? language.panOn : language.panOff
+        pageHint.stringValue = directions.reversePaging ? language.pagingOn : language.pagingOff
+    }
+
+    @objc private func languageChanged() {
+        let index = languagePicker.selectedSegment
+        guard AppLanguage.allCases.indices.contains(index) else { return }
+        onLanguageChange(AppLanguage.allCases[index])
     }
 
     @objc private func changed() {
@@ -150,7 +184,7 @@ final class GestureSettingsPanel: NSPanel {
         directions.fillGaps = gaps.selectedSegment == 1
         directions.reverseVerticalPan = panSwitch.state == .on
         directions.reversePaging = pageSwitch.state == .on
-        sync(directions)
+        sync(directions, language: language)
         onChange(directions)
     }
 

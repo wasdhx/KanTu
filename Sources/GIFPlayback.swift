@@ -100,10 +100,10 @@ extension ViewerController {
         }
     }
 
-    private func updateGIFButton() {
+    func updateGIFButton() {
         guard let gif else { return }
         let symbol = gif.finished ? "arrow.clockwise" : gif.paused ? "play.fill" : "pause.fill"
-        let help = (gif.finished ? "重新播放" : gif.paused ? "继续播放" : "暂停播放") + " GIF  P"
+        let help = (gif.finished ? language.replayGIF : gif.paused ? language.resumeGIF : language.pauseGIF) + "  P"
         gifButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)
         gifButton.toolTip = help
         gifButton.setAccessibilityLabel(help)

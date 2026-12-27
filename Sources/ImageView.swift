@@ -51,7 +51,7 @@ final class ImageView: NSView {
     }
     var onZoom: ((CGFloat) -> Void)?
     var onOpen: ((URL) -> Void)?
-    var placeholder = "打开文件夹或拖入图片，开始浏览" {
+    var placeholder = "" {
         didSet { if image == nil { needsDisplay = true } }
     }
 
@@ -534,12 +534,18 @@ final class ImageView: NSView {
         NSColor(white: 0.043, alpha: 1).setFill()
         bounds.fill()
         guard image == nil else { return }
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 17), .foregroundColor: NSColor.lightGray
+            .font: NSFont.systemFont(ofSize: 17), .foregroundColor: NSColor.lightGray, .paragraphStyle: style
         ]
-        let size = placeholder.size(withAttributes: attrs)
-        placeholder.draw(at: NSPoint(x: center.x - size.width / 2, y: center.y - size.height / 2),
-                         withAttributes: attrs)
+        let width = max(1, bounds.width - 48)
+        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        let size = placeholder.boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude),
+                                            options: options, attributes: attrs).size
+        let rect = NSRect(x: center.x - width / 2, y: center.y - ceil(size.height) / 2,
+                          width: width, height: ceil(size.height))
+        placeholder.draw(with: rect, options: options, attributes: attrs)
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }

@@ -85,7 +85,7 @@ private final class ThumbnailCell: NSTableCellView {
         clip.layer?.masksToBounds = true
         clip.layer?.cornerRadius = 10
         clip.addSubview(photo)
-        star.image = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "已收藏")
+        star.image = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: nil)
         star.contentTintColor = .systemPink
         addSubview(clip)
         addSubview(star)
@@ -136,6 +136,7 @@ final class ThumbnailSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate
     var onSelect: ((Int) -> Void)?
     var onVisibleRowsChange: (() -> Void)?
     private(set) var selectedIndex = -1
+    private var language = AppLanguage.simplifiedChinese
     private let table = ThumbnailTable()
     private let scroll = ThumbnailScrollView()
     private var files: [URL] = []
@@ -181,7 +182,6 @@ final class ThumbnailSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate
         table.focusRingType = .none
         table.delegate = self
         table.dataSource = self
-        table.setAccessibilityLabel("缩略图")
         scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
@@ -302,6 +302,14 @@ final class ThumbnailSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate
         centerSelection()
     }
 
+    func applyLanguage(_ language: AppLanguage) {
+        self.language = language
+        table.setAccessibilityLabel(language.thumbnails)
+        table.enumerateAvailableRowViews { row, _ in
+            (row.view(atColumn: 0) as? ThumbnailCell)?.star.setAccessibilityLabel(language.favorited)
+        }
+    }
+
     func updateFavorites(_ paths: Set<String>) {
         favorites = paths
         table.enumerateAvailableRowViews { rowView, row in
@@ -344,6 +352,7 @@ final class ThumbnailSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate
         cell.identifier = id
         let url = files[row]
         cell.setAccessibilityLabel(url.lastPathComponent)
+        cell.star.setAccessibilityLabel(language.favorited)
         cell.toolTip = url.path
         cell.markFavorite(favorites.contains(url.standardizedFileURL.path))
         cell.cancel()

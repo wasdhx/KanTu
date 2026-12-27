@@ -85,6 +85,9 @@ func testViewer() throws {
     manager.openExternal([folder.appendingPathComponent("1.tiff")])
     let launch = Notification(name: NSApplication.didFinishLaunchingNotification)
     manager.applicationDidFinishLaunching(launch)
+    precondition(manager.windows.isEmpty && AppLanguage.saved(in: defaults) == nil)
+    chooseLanguage(.simplifiedChinese, in: manager)
+    precondition(AppLanguage.saved(in: defaults) == .simplifiedChinese)
     let viewer = manager.windows[0]
     func loaded(_ c: ViewerController) { waitUntil("image load") { !c.isLoading && c.imageView.image != nil } }
     loaded(viewer)
@@ -442,6 +445,7 @@ func testViewer() throws {
     let restored = AppDelegate(defaults: defaults)
     app.delegate = restored
     restored.applicationDidFinishLaunching(launch)
+    precondition(restored.languagePicker == nil && restored.language == .simplifiedChinese)
     precondition(restored.windows.count == 2)
     precondition(restored.windows.allSatisfy { $0.imageView.directions == directions })
     print("PASS  Gesture settings apply to other windows and survive relaunch")
@@ -673,7 +677,7 @@ func testViewer() throws {
     precondition(second.inspector.url == second.currentURL)
     let nextFile = try Data(contentsOf: scenes[5])
     precondition(second.inspector.metadata?.fileBytes == Int64(nextFile.count))
-    precondition(second.inspector.metadata?.fileSizeText != nil)
+    precondition(second.inspector.metadata?.fileSizeText(in: second.language) != nil)
     key(34)
     print("PASS  File size follows the current photo and equals the original file length")
     precondition(second.infoPanel.isHidden)
@@ -801,6 +805,17 @@ func testViewer() throws {
     panel.selectAllText()
     panel.textView.setSelectedRange((result as NSString).range(of: "摄影展"))
     precondition(second.copyRecognizedText(to: isolated) && isolated.string(forType: .string) == "摄影展")
+    let selectedText = panel.textView.selectedRange()
+    second.showSettings()
+    waitUntil("OCR settings") { second.window.attachedSheet?.isVisible == true }
+    let ocrSettings = second.window.attachedSheet as! GestureSettingsPanel
+    switchLanguage(.english, in: ocrSettings)
+    precondition(panel.textView.string == result && panel.textView.selectedRange() == selectedText)
+    precondition(panel.subviews.compactMap { $0 as? NSButton }.contains { $0.title == "Copy All" })
+    switchLanguage(.simplifiedChinese, in: ocrSettings)
+    ocrSettings.cancelOperation(nil)
+    waitUntil("dismiss OCR settings") { second.window.attachedSheet == nil }
+    print("PASS  Switching the interface language preserves recognized text and selection")
     var top = second.currentEdit!
     top.crop(CGRect(x: 0, y: 0, width: 1500, height: 420))
     second.displayEdit(top)
@@ -1180,6 +1195,7 @@ func testViewer() throws {
     for c in manager.windows { c.window.close() }
     precondition(restored.windows.isEmpty && manager.windows.isEmpty)
     app.delegate = nil
+    try testLanguageChoice(in: folder)
 }
 
 try MainActor.assumeIsolated { try testViewer() }

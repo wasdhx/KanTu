@@ -30,21 +30,26 @@ private final class ToolButton: NSButton {
 
 extension ViewerController {
     private func button(
-        _ symbol: String, _ help: String, _ action: Selector, text: String = "", width: CGFloat = 40
+        _ symbol: String, _ help: @escaping (AppLanguage) -> String, _ action: Selector,
+        text: ((AppLanguage) -> String)? = nil, width: CGFloat = 40
     ) -> NSButton {
-        let b = ToolButton(title: text, target: self, action: action)
+        let b = ToolButton(title: "", target: self, action: action)
         b.isBordered = false
         b.focusRingType = .none
         b.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         b.contentTintColor = .white
         (b.cell as? NSButtonCell)?.highlightsBy = []
         if !symbol.isEmpty {
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)
+            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             b.imagePosition = .imageOnly
             b.symbolConfiguration = .init(pointSize: 15, weight: .medium)
         }
-        b.setAccessibilityLabel(help)
-        b.toolTip = help
+        toolbarLabels.append { language in
+            let label = help(language)
+            b.setAccessibilityLabel(label)
+            b.toolTip = label
+            if let text { b.title = text(language) }
+        }
         b.frame.size = CGSize(width: width, height: 40)
         return b
     }
@@ -111,56 +116,53 @@ extension ViewerController {
             self.wakeControls()
             return true
         }
-        let folder = button("folder", "打开文件夹… ⇧⌘O", #selector(openFolder))
-        let file = button("photo", "打开图片… ⌘O", #selector(openFile))
-        let info = button("info.circle", "照片信息  I", #selector(toggleInfo))
-        previousButton = button("chevron.left", "上一张", #selector(previous))
-        nextButton = button("chevron.right", "下一张", #selector(next))
-        favoriteButton = button("heart", "双击空格收藏，⌘D 切换收藏", #selector(toggleFavorite))
-        actualButton = button("", "原始尺寸 100%  ⌘0", #selector(actualSize), text: "100%", width: 68)
+        let folder = button("folder", { $0.openFolder + "… ⇧⌘O" }, #selector(openFolder))
+        let file = button("photo", { $0.openImage + "… ⌘O" }, #selector(openFile))
+        let info = button("info.circle", { $0.photoInfo + "  I" }, #selector(toggleInfo))
+        previousButton = button("chevron.left", \.previous, #selector(previous))
+        nextButton = button("chevron.right", \.next, #selector(next))
+        favoriteButton = button("heart", \.favoriteHint, #selector(toggleFavorite))
+        actualButton = button("", { $0.actualSize + "  ⌘0" }, #selector(actualSize), width: 68)
         zoomButtons = [
-            button("minus", "缩小 ⌘−", #selector(zoomOut)), actualButton,
-            button("plus", "放大 ⌘+", #selector(zoomIn)),
-            button("arrow.up.left.and.arrow.down.right.rectangle", "适应窗口 ⌘9", #selector(fit)),
+            button("minus", { $0.zoomOut + " ⌘−" }, #selector(zoomOut)), actualButton,
+            button("plus", { $0.zoomIn + " ⌘+" }, #selector(zoomIn)),
+            button("arrow.up.left.and.arrow.down.right.rectangle", { $0.fit + " ⌘9" }, #selector(fit)),
         ]
-        rangePicker.addItems(withTitles: DisplayRange.allCases.map(\.title))
         rangePicker.target = self
         rangePicker.action = #selector(changeRange)
         rangePicker.isBordered = false
-        rangePicker.frame.size = CGSize(width: 103, height: 26)
-        rangePicker.toolTip = "动态范围"
-        rangePicker.setAccessibilityLabel("动态范围")
-        sidebarButton = button("sidebar.right", "缩略图预览", #selector(toggleSidebar))
-        sidebarArrow = button("chevron.right", "缩略图预览", #selector(toggleSidebar), width: 26)
+        rangePicker.frame.size = CGSize(width: 118, height: 26)
+        sidebarButton = button("sidebar.right", \.thumbnails, #selector(toggleSidebar))
+        sidebarArrow = button("chevron.right", \.thumbnails, #selector(toggleSidebar), width: 26)
         sidebarArrow.frame.size.height = 32
         sidebarArrow.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
         sidebarHandle = group(sidebarArrow, radius: 16, tint: 0.26, height: 32)
-        updateSidebarButtons()
-        let favorites = button("heart.text.square", "打开收藏夹 ⇧⌘D", #selector(showFavorites))
+        let favorites = button("heart.text.square", { $0.openFavorites + " ⇧⌘D" }, #selector(showFavorites))
         if favorites.image == nil {
-            favorites.image = NSImage(systemSymbolName: "heart.circle", accessibilityDescription: "收藏夹")
+            favorites.image = NSImage(systemSymbolName: "heart.circle", accessibilityDescription: nil)
         }
-        let immerse = button("viewfinder", "沉浸看图  空格键", #selector(toggleImmersion), width: 34)
-        let settings = button("gearshape", "浏览设置 ⌘,", #selector(showSettings))
-        let recognize = button("text.viewfinder", "识别图片文字  L", #selector(toggleTextRecognition))
+        let immerse = button("viewfinder", { $0.immersive + "  " + $0.spaceKey }, #selector(toggleImmersion), width: 34)
+        let settings = button("gearshape", { $0.settings + " ⌘," }, #selector(showSettings))
+        let recognize = button("text.viewfinder", { $0.recognize + "  L" }, #selector(toggleTextRecognition))
         if recognize.image == nil {
-            recognize.image = NSImage(systemSymbolName: "textformat", accessibilityDescription: "识别图片文字")
+            recognize.image = NSImage(systemSymbolName: "textformat", accessibilityDescription: nil)
         }
         editButtons = [
-            button("rotate.left", "向左旋转 90°  R", #selector(rotateLeft)),
-            button("rotate.right", "向右旋转 90°  ⇧R", #selector(rotateRight)),
-            button("crop", "裁切  C", #selector(startCrop)), recognize,
+            button("rotate.left", { $0.rotateLeft + " 90°  R" }, #selector(rotateLeft)),
+            button("rotate.right", { $0.rotateRight + " 90°  ⇧R" }, #selector(rotateRight)),
+            button("crop", { $0.crop + "  C" }, #selector(startCrop)), recognize,
         ]
-        status.frame.size = CGSize(width: 164, height: 19)
+        // Leave room for an English filename and the page count, while
+        // keeping the arrows fixed as the user browses different filenames.
+        status.frame.size = CGSize(width: 184, height: 19)
         status.lineBreakMode = .byTruncatingMiddle
         status.maximumNumberOfLines = 1
         status.alignment = .center
         status.font = .systemFont(ofSize: 13, weight: .medium)
         status.textColor = .white
-        status.stringValue = AppDelegate.displayName
         let open = group(folder, file, info)
-        compactOpen = group(button("ellipsis", "更多操作", #selector(compactMenu(_:)), width: 32),
-                            button("info.circle", "照片信息  I", #selector(toggleInfo), width: 32))
+        compactOpen = group(button("ellipsis", \.more, #selector(compactMenu(_:)), width: 32),
+                            button("info.circle", { $0.photoInfo + "  I" }, #selector(toggleInfo), width: 32))
         let title = group(previousButton, status, nextButton)
         actionItems = [favoriteButton, favorites, sidebarButton, settings]
         let actions = group(favoriteButton, favorites, sidebarButton, settings)
@@ -168,11 +170,11 @@ extension ViewerController {
         let zoom = group(zoomButtons[0], actualButton, zoomButtons[2], zoomButtons[3])
         let edit = group(editButtons[0], editButtons[1], editButtons[2], recognize)
         let reset = group(
-            button("arrow.counterclockwise", "还原原图", #selector(resetEdits)),
-            button("square.and.arrow.up", "保存 PNG 副本… ⇧⌘S", #selector(exportCopy)))
-        gifButton = button("pause.fill", "暂停播放 GIF  P", #selector(toggleGIFPlayback))
+            button("arrow.counterclockwise", \.revert, #selector(resetEdits)),
+            button("square.and.arrow.up", { $0.savePNG + " ⇧⌘S" }, #selector(exportCopy)))
+        gifButton = button("pause.fill", { $0.pauseGIF + "  P" }, #selector(toggleGIFPlayback))
         normalBars = [open, title, actions, fullscreen, zoom, edit, reset, group(gifButton)]
-        let new = button("plus.rectangle.on.rectangle", "新建窗口 ⌘N", #selector(newWindow))
+        let new = button("plus.rectangle.on.rectangle", { $0.newWindow + " ⌘N" }, #selector(newWindow))
         inspector.configure(viewer: self, newButton: new)
         infoPanel = group(inspector, radius: 22, tint: 0.56, height: inspector.frame.height)
         inspector.autoresizingMask = [.width, .height]
@@ -181,9 +183,9 @@ extension ViewerController {
         }
         infoPanel.isHidden = true
 
-        let cancel = button("", "取消裁切", #selector(cancelCrop), text: "取消", width: 48)
-        let resetCropButton = button("", "重置裁切", #selector(resetCrop), text: "重置", width: 48)
-        applyButton = button("", "应用裁切  ↩", #selector(applyCrop), text: "应用裁切", width: 84)
+        let cancel = button("", \.cancelCrop, #selector(cancelCrop), text: \.cancel, width: 56)
+        let resetCropButton = button("", \.resetCrop, #selector(resetCrop), text: \.reset, width: 48)
+        applyButton = button("", { $0.applyCrop + "  ↩" }, #selector(applyCrop), text: \.applyCrop, width: 84)
         cropLabel.frame.size = CGSize(width: 200, height: 20)
         cropLabel.textColor = .white
         cropLabel.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
@@ -278,7 +280,8 @@ extension ViewerController {
         let trailing = normalBars[3].isHidden ? w - 13 : normalBars[3].frame.minX - 8
         placeTitle(normalBars[2], trailing - normalBars[2].frame.width)
         for (row, bars) in lines.enumerated() {
-            var x = (w - bars.reduce(0) { $0 + $1.frame.width + 10 } + 10) / 2
+            let rowWidth = bars.reduce(CGFloat.zero) { $0 + $1.frame.width + 10 } - 10
+            var x = (w - rowWidth) / 2
             for bar in bars {
                 place(bar, x, 16 + CGFloat(row) * 46)
                 x += bar.frame.width + 10
@@ -316,12 +319,12 @@ extension ViewerController {
         } else {
             placeTitle(cropBars[1], (w - cropBars[1].frame.width) / 2)
         }
-        placeTitle(cropBars[2], w - cropBars[2].frame.width - 14)
+        placeTitle(cropBars[2], w - cropBars[2].frame.width - (w < 320 ? 7 : 14))
         place(cropBars[3], (w - cropBars[3].frame.width) / 2, 21)
     }
 
     func updateSidebarButtons() {
-        let label = sidebarVisible && recognition == nil ? "收起预览并沉浸看图" : "展开预览，翻页时常驻"
+        let label = sidebarVisible && recognition == nil ? language.hideThumbnails : language.showThumbnails
         sidebarArrow.image = NSImage(systemSymbolName: sidebarVisible ? "chevron.right" : "chevron.left",
                                      accessibilityDescription: label)
         sidebarButton.contentTintColor = .white.withAlphaComponent(sidebarVisible && recognition == nil ? 1 : 0.6)
@@ -334,9 +337,10 @@ extension ViewerController {
     func updateButtons() {
         let favorite = currentURL.map { owner.favorites.contains($0.standardizedFileURL.path) } ?? false
         favoriteButton.image = NSImage(
-            systemSymbolName: favorite ? "heart.fill" : "heart", accessibilityDescription: "收藏")
+            systemSymbolName: favorite ? "heart.fill" : "heart", accessibilityDescription: nil)
         favoriteButton.contentTintColor = favorite ? .systemPink : .white
         favoriteButton.isEnabled = currentURL != nil
+        favoriteButton.setAccessibilityLabel(favorite ? language.favorited : language.favorite)
         previousButton.isEnabled = index > 0
         nextButton.isEnabled = index + 1 < files.count
         (zoomButtons + editButtons).forEach { $0.isEnabled = !isLoading && imageView.image != nil }
@@ -346,19 +350,21 @@ extension ViewerController {
 
     func updateStatus() {
         guard let url = currentURL else { return }
+        statusMessage = nil
         status.stringValue = "\(url.lastPathComponent)    \(index+1) / \(files.count)"
         status.toolTip = url.path
-        if !isLoading && imageView.image == nil { status.stringValue += " · 无法打开" }
+        if !isLoading && imageView.image == nil { status.stringValue += " · " + language.openFailed }
         if favoritesMode && owner.favorites.count > files.count {
-            status.toolTip = url.path + " · 另有 \(owner.favorites.count-files.count) 张不可用"
+            status.toolTip = url.path + " · " + language.unavailable(owner.favorites.count - files.count)
         }
         updateInspector()
     }
 
     func updateZoomLabel() {
-        let hint = imageView.zoom > 1 ? "双指平移   ·   双击还原" : "双指捏合缩放   ·   左右滑动翻页"
+        let hint = imageView.zoom > 1 ? language.panHint : language.zoomHint
         guard imageView.image != nil else {
             gestures.stringValue = hint
+            inspector.gestureHelp.toolTip = hint
             actualButton?.title = "100%"
             return
         }
@@ -368,7 +374,7 @@ extension ViewerController {
         let hdr =
             isHDR
             ? ((window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1
-                ? "HDR   ·   " : "HDR 图源 / SDR 屏幕   ·   ") : ""
+                ? "HDR   ·   " : language.hdrOnSDR + "   ·   ") : ""
         gestures.stringValue = hdr + text + "   ·   " + hint
         inspector.gestureHelp.toolTip = gestures.stringValue
     }
