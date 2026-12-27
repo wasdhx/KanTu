@@ -6,9 +6,9 @@
 
 一款用 Swift 和 AppKit 开发的 macOS 本地图片浏览器。打开一张照片，就能用触控板或方向键浏览整个文件夹。支持相邻照片预加载、HDR、GIF、本地文字识别和多窗口选片。
 
-**[下载看图 1.7.2](https://github.com/wasdhx/KanTu/releases/download/v1.7.2/KanTu-1.7.2-macOS-arm64.zip)**　Apple 芯片 · 1.08 MB　|　[安装说明](#下载安装)　|　[快捷键](#看图与选片)
+**[下载看图 1.7.3](https://github.com/wasdhx/KanTu/releases/download/v1.7.3/KanTu-1.7.3-macOS-arm64.zip)**　Apple 芯片 · 1.09 MB　|　[安装说明](#下载安装)　|　[快捷键](#看图与选片)　|　[RAW 快速翻页](#快速浏览-raw-原片)
 
-**开发进度 · 1.7.3（构建 25）**　[RAW 快速翻页](#快速浏览-raw-原片)已完成并通过本地测试，尚未发布。上方安装包仍为 1.7.2。
+使用「看图」时遇到问题，可以通过 [cnczmo@gmail.com](mailto:cnczmo@gmail.com) 联系我。
 
 ![用看图浏览梵高《麦田与柏树》，右侧缩略图居中显示当前画作，爱心标记收藏状态](Docs/Screenshots/browse.webp)
 
